@@ -1,0 +1,274 @@
+name: Gerar APK
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Montar projeto Android
+        run: |
+          set -e
+          HTML=$(ls *.html | head -n1)
+          echo "Usando $HTML"
+          P=android
+          mkdir -p $P/app/src/main/java/com/blocolandia/vr $P/app/src/main/assets/lib/hands
+          mkdir -p $P/app/src/main/res/drawable $P/app/src/main/res/values $P/app/src/main/res/values-v28
+
+          cat > $P/settings.gradle <<'EOF'
+          pluginManagement {
+            repositories { google(); mavenCentral(); gradlePluginPortal() }
+          }
+          dependencyResolutionManagement {
+            repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+            repositories { google(); mavenCentral() }
+          }
+          rootProject.name = "Blocolandia"
+          include ':app'
+          EOF
+
+          cat > $P/build.gradle <<'EOF'
+          plugins { id 'com.android.application' version '8.5.2' apply false }
+          EOF
+
+          cat > $P/gradle.properties <<'EOF'
+          android.useAndroidX=true
+          org.gradle.jvmargs=-Xmx2g
+          EOF
+
+          cat > $P/app/build.gradle <<'EOF'
+          plugins { id 'com.android.application' }
+          android {
+            namespace 'com.blocolandia.vr'
+            compileSdk 34
+            defaultConfig {
+              applicationId 'com.blocolandia.vr'
+              minSdk 24
+              targetSdk 34
+              versionCode 1
+              versionName '1.0'
+            }
+            compileOptions {
+              sourceCompatibility JavaVersion.VERSION_17
+              targetCompatibility JavaVersion.VERSION_17
+            }
+          }
+          dependencies { implementation 'androidx.webkit:webkit:1.11.0' }
+          EOF
+
+          cat > $P/app/src/main/AndroidManifest.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <uses-permission android:name="android.permission.CAMERA"/>
+            <uses-permission android:name="android.permission.INTERNET"/>
+            <uses-permission android:name="android.permission.VIBRATE"/>
+            <uses-feature android:name="android.hardware.camera" android:required="false"/>
+            <application
+                android:label="Blocolândia VR"
+                android:icon="@drawable/ic_launcher"
+                android:hardwareAccelerated="true"
+                android:theme="@style/Tela">
+              <activity
+                  android:name=".MainActivity"
+                  android:exported="true"
+                  android:launchMode="singleTask"
+                  android:screenOrientation="sensorLandscape"
+                  android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.LAUNCHER"/>
+                </intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          EOF
+
+          cat > $P/app/src/main/res/values/styles.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+            <style name="Tela" parent="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+              <item name="android:windowBackground">#0f1a13</item>
+            </style>
+          </resources>
+          EOF
+
+          cat > $P/app/src/main/res/values-v28/styles.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+            <style name="Tela" parent="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+              <item name="android:windowBackground">#0f1a13</item>
+              <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+            </style>
+          </resources>
+          EOF
+
+          cat > $P/app/src/main/res/drawable/ic_launcher.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp" android:height="108dp"
+              android:viewportWidth="16" android:viewportHeight="16">
+            <path android:fillColor="#0f1a13" android:pathData="M0,0h16v16h-16z"/>
+            <path android:fillColor="#865c3a" android:pathData="M2,2h12v12h-12z"/>
+            <path android:fillColor="#5ca834" android:pathData="M2,2h12v4h-12z"/>
+            <path android:fillColor="#5ca834" android:pathData="M3,6h2v1h-2zM7,6h1v2h-1zM10,6h2v1h-2z"/>
+            <path android:fillColor="#3f7d22" android:pathData="M4,3h2v1h-2zM9,4h2v1h-2z"/>
+            <path android:fillColor="#6b4529" android:pathData="M4,9h1v1h-1zM9,11h2v1h-2zM11,8h1v1h-1zM5,12h1v1h-1z"/>
+          </vector>
+          EOF
+
+          cat > $P/app/src/main/java/com/blocolandia/vr/MainActivity.java <<'EOF'
+          package com.blocolandia.vr;
+
+          import android.Manifest;
+          import android.app.Activity;
+          import android.content.pm.PackageManager;
+          import android.os.Bundle;
+          import android.view.View;
+          import android.view.WindowManager;
+          import android.webkit.PermissionRequest;
+          import android.webkit.WebChromeClient;
+          import android.webkit.WebResourceRequest;
+          import android.webkit.WebResourceResponse;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+          import androidx.webkit.WebViewAssetLoader;
+
+          public class MainActivity extends Activity {
+            private WebView web;
+            private PermissionRequest pending;
+
+            @Override
+            protected void onCreate(Bundle state) {
+              super.onCreate(state);
+              getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+              web = new WebView(this);
+              setContentView(web);
+
+              final WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
+                  .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
+                  .build();
+
+              WebSettings s = web.getSettings();
+              s.setJavaScriptEnabled(true);
+              s.setDomStorageEnabled(true);
+              s.setMediaPlaybackRequiresUserGesture(false);
+
+              web.setWebViewClient(new WebViewClient() {
+                @Override
+                public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                  return loader.shouldInterceptRequest(request.getUrl());
+                }
+              });
+
+              web.setWebChromeClient(new WebChromeClient() {
+                @Override
+                public void onPermissionRequest(final PermissionRequest request) {
+                  runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                      if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                        request.grant(request.getResources());
+                      } else {
+                        pending = request;
+                        requestPermissions(new String[]{Manifest.permission.CAMERA}, 1);
+                      }
+                    }
+                  });
+                }
+              });
+
+              if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{Manifest.permission.CAMERA}, 2);
+              }
+              web.loadUrl("https://appassets.androidplatform.net/assets/index.html");
+              hideBars();
+            }
+
+            @Override
+            public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
+              super.onRequestPermissionsResult(code, perms, results);
+              if (pending != null) {
+                if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) pending.grant(pending.getResources());
+                else pending.deny();
+                pending = null;
+              }
+            }
+
+            private void hideBars() {
+              getWindow().getDecorView().setSystemUiVisibility(
+                  View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                  | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                  | View.SYSTEM_UI_FLAG_FULLSCREEN
+                  | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                  | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                  | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
+            }
+
+            @Override
+            public void onWindowFocusChanged(boolean hasFocus) {
+              super.onWindowFocusChanged(hasFocus);
+              if (hasFocus) hideBars();
+            }
+
+            @Override
+            protected void onPause() { super.onPause(); web.onPause(); }
+
+            @Override
+            protected void onResume() { super.onResume(); web.onResume(); hideBars(); }
+
+            @Override
+            public void onBackPressed() {
+              web.evaluateJavascript("(typeof running!=='undefined' && running) ? (openMenu(), 'menu') : 'sair'",
+                  value -> { if (value != null && value.contains("sair")) finish(); });
+            }
+          }
+          EOF
+
+          # jogo + bibliotecas embutidas (funciona sem internet)
+          cp "$HTML" $P/app/src/main/assets/index.html
+          cd $P/app/src/main/assets/lib
+          npm pack three@0.128.0 @mediapipe/hands@0.4.1675469240 --silent
+          mkdir t h
+          tar xzf three-0.128.0.tgz -C t
+          tar xzf mediapipe-hands-0.4.1675469240.tgz -C h
+          cp t/package/build/three.min.js three.min.js
+          cp -r h/package/* hands/
+          rm -rf t h *.tgz
+          cd ..
+          sed -i 's#https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js#lib/three.min.js#g; s#https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/#lib/hands/#g' index.html
+          ls -la lib lib/hands
+
+      - name: Compilar APK
+        working-directory: android
+        run: gradle assembleDebug --no-daemon
+
+      - name: Renomear
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk Blocolandia-VR.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Blocolandia-VR
+          path: Blocolandia-VR.apk
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-${{ github.run_number }}
+          name: Blocolândia VR (versão ${{ github.run_number }})
+          files: Blocolandia-VR.apk
